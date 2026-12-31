@@ -270,13 +270,22 @@ function renderTransportHistory(){
 }
 function loadTransportHistory(i){const h=JSON.parse(localStorage.getItem(THISTORY_KEY)||'[]');if(h[i])loadTransport(h[i])}
 function deleteTransportHistory(i){if(!confirm('この履歴を削除しますか？'))return;let h=JSON.parse(localStorage.getItem(THISTORY_KEY)||'[]');h.splice(i,1);localStorage.setItem(THISTORY_KEY,JSON.stringify(h));renderTransportHistory()}
+function formatTransportDate(e){
+ if(!e.date)return '';
+ const x=new Date(e.date+'T00:00:00');
+ const month=(x.getMonth()+1)+'月';
+ // Also handle previously saved gas rows that lack the month-only marker.
+ const gasFormula=String(e.from||'').trim()==='自宅'&&Number(e.train||0)===0&&Number(e.bus||0)===0&&/^\s*\d+(?:\.\d+)?\s*\(\s*\d+(?:\.\d+)?\s*km\s*\/\s*13\s*L\s*\)\s*[×xX*]\s*\d+\s*日\s*$/.test(String(e.note||''));
+ const monthly=e.monthOnly||e.gasSlot===1||e.gasSlot===2||gasFormula;
+ return monthly?month:month+x.getDate()+'日';
+}
 function makeTransportPDF(){
  document.body.classList.remove('expense-print');document.body.classList.add('transport-print');
  const d=collectTransport(),dt=d.applyDate?new Date(d.applyDate+'T00:00:00'):new Date();
  $('tpYear').textContent=dt.getFullYear();$('tpMonth').textContent=dt.getMonth()+1;$('tpDay').textContent=dt.getDate();
  $('tpCompany').textContent=d.company;$('tpDept').textContent=d.dept;$('tpName').textContent=d.name;if($('transportStampOn').checked&&!managerStampImage){alert('印鑑画像が未登録です。先に印鑑画像を登録してください。');return}applyManagerStamp('tpManagerStamp',$('transportStampOn').checked);
  const body=$('tpRows');body.innerHTML='';
- d.expenses.slice(0,36).forEach(e=>{let md='';if(e.date){const x=new Date(e.date+'T00:00:00');md=e.monthOnly?((x.getMonth()+1)+'月'):((x.getMonth()+1)+'月'+x.getDate()+'日')}const tr=document.createElement('tr');tr.innerHTML='<td>'+md+'</td><td>'+esc(e.from)+'</td><td>'+esc(e.to)+'</td><td>'+(e.train?yen(e.train):'')+'</td><td>'+(e.bus?yen(e.bus):'')+'</td><td>'+(e.other?yen(e.other):'')+'</td><td>'+esc(e.note).split(String.fromCharCode(10)).join('<br>')+'</td>';body.appendChild(tr)});
+ d.expenses.slice(0,36).forEach(e=>{const md=formatTransportDate(e);const tr=document.createElement('tr');tr.innerHTML='<td>'+md+'</td><td>'+esc(e.from)+'</td><td>'+esc(e.to)+'</td><td>'+(e.train?yen(e.train):'')+'</td><td>'+(e.bus?yen(e.bus):'')+'</td><td>'+(e.other?yen(e.other):'')+'</td><td>'+esc(e.note).split(String.fromCharCode(10)).join('<br>')+'</td>';body.appendChild(tr)});
  for(let i=Math.min(d.expenses.length,36);i<36;i++){const tr=document.createElement('tr');tr.innerHTML='<td></td><td></td><td></td><td></td><td></td><td></td><td></td>';body.appendChild(tr)}
  $('tpTrainSum').textContent=yen(d.tr);$('tpBusSum').textContent=yen(d.b);$('tpOtherSum').textContent=yen(d.o);$('tpTotal').textContent=yen(d.total);
  saveTransportDraft();window.print();
