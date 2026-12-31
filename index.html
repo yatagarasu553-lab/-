@@ -37,9 +37,11 @@ body.transport-print .print-transport{display:block!important;width:190mm;margin
 .t-person .label{width:32%;text-align:center;font-weight:700}.t-person .value{padding-left:1mm}
 .t-approval th{text-align:center;height:8mm}.t-approval td{height:16mm}
 .t-gap{height:7mm}
-.t-table th{text-align:center;height:10mm;font-size:9pt}.t-table td{text-align:center;height:5.2mm;font-size:7.5pt;padding:.2mm}
+.t-table th{text-align:center;height:10mm;font-size:10pt}.t-table td{text-align:center;height:5.2mm;font-size:7.5pt;padding:.2mm}
+#tpRows td{height:var(--t-row-height,5.2mm);font-size:var(--t-row-font,7.5pt);line-height:1.15;overflow-wrap:anywhere}
+.t-table tr,.t-table .t-totals{break-inside:avoid;page-break-inside:avoid}
 .t-table col:nth-child(1){width:9%}.t-table col:nth-child(2),.t-table col:nth-child(3){width:14%}.t-table col:nth-child(4){width:11%}.t-table col:nth-child(5){width:12%}.t-table col:nth-child(6){width:18%}.t-table col:nth-child(7),.t-table col:nth-child(8){width:11%}
-.t-table .t-sub td,.t-table .t-grand td{height:7mm;text-align:center;font-size:9pt;padding:0}.t-table .t-sub .label,.t-table .t-grand .label,.t-table #tpTotal{font-weight:700}
+.t-table .t-sub td,.t-table .t-grand td{height:7mm;text-align:center;font-size:10pt;padding:0}.t-table .t-sub .label,.t-table .t-grand .label,.t-table #tpTotal{font-weight:700}
 @page{size:A4 portrait;margin:7mm 10mm}
 }
 
@@ -245,7 +247,6 @@ function applyGasExpense(slot=1){
   const firstGasIndex=rows.findIndex(e=>e.dataset.gasSlot==='1');
   row=rows.find((e,i)=>!e.dataset.gasSlot&&(slot!==2||i>firstGasIndex)&&[...e.querySelectorAll('input,textarea')].every(input=>!input.value));
   if(!row){
-   if(rows.length>=36){alert('明細は36件までPDFに出力できます。不要な明細を削除してください。');return}
    addTransport({});row=$('tExpenses').lastElementChild;
   }
   row.dataset.gasSlot=String(slot);
@@ -279,14 +280,24 @@ function formatTransportDate(e){
  const monthly=e.monthOnly||e.gasSlot===1||e.gasSlot===2||gasFormula;
  return monthly?month:month+x.getDate()+'日';
 }
+function transportPrintLayout(expenses){
+ // Keep the original 36-row detail area (187.2mm) for 15-36 rows.
+ // Never drop rows: when more than 36 are needed, use normal print pagination.
+ const entries=expenses.filter(e=>[e.date,e.from,e.to,e.train,e.bus,e.other,e.note].some(v=>String(v??'').trim()!==''));
+ const count=Math.max(15,entries.length);
+ const height=Math.max(5.2,187.2/count);
+ const font=Math.max(7.5,10.5-(count-15)*3/21);
+ return{entries,count,height,font};
+}
 function makeTransportPDF(){
  document.body.classList.remove('expense-print');document.body.classList.add('transport-print');
  const d=collectTransport(),dt=d.applyDate?new Date(d.applyDate+'T00:00:00'):new Date();
  $('tpYear').textContent=dt.getFullYear();$('tpMonth').textContent=dt.getMonth()+1;$('tpDay').textContent=dt.getDate();
  $('tpCompany').textContent=d.company;$('tpDept').textContent=d.dept;$('tpName').textContent=d.name;if($('transportStampOn').checked&&!managerStampImage){alert('印鑑画像が未登録です。先に印鑑画像を登録してください。');return}applyManagerStamp('tpManagerStamp',$('transportStampOn').checked);
- const body=$('tpRows');body.innerHTML='';
- d.expenses.slice(0,36).forEach(e=>{const md=formatTransportDate(e);const tr=document.createElement('tr');tr.innerHTML='<td>'+md+'</td><td>'+esc(e.from)+'</td><td>'+esc(e.to)+'</td><td>'+(e.train?yen(e.train):'')+'</td><td>'+(e.bus?yen(e.bus):'')+'</td><td>'+(e.other?yen(e.other):'')+'</td><td colspan="2">'+esc(e.note).split(String.fromCharCode(10)).join('<br>')+'</td>';body.appendChild(tr)});
- for(let i=Math.min(d.expenses.length,36);i<36;i++){const tr=document.createElement('tr');tr.innerHTML='<td></td><td></td><td></td><td></td><td></td><td></td><td colspan="2"></td>';body.appendChild(tr)}
+ const body=$('tpRows'),layout=transportPrintLayout(d.expenses);body.innerHTML='';
+ body.style.setProperty('--t-row-height',layout.height+'mm');body.style.setProperty('--t-row-font',layout.font+'pt');
+ layout.entries.forEach(e=>{const md=formatTransportDate(e);const tr=document.createElement('tr');tr.innerHTML='<td>'+md+'</td><td>'+esc(e.from)+'</td><td>'+esc(e.to)+'</td><td>'+(e.train?yen(e.train):'')+'</td><td>'+(e.bus?yen(e.bus):'')+'</td><td>'+(e.other?yen(e.other):'')+'</td><td colspan="2">'+esc(e.note).split(String.fromCharCode(10)).join('<br>')+'</td>';body.appendChild(tr)});
+ for(let i=layout.entries.length;i<layout.count;i++){const tr=document.createElement('tr');tr.innerHTML='<td></td><td></td><td></td><td></td><td></td><td></td><td colspan="2"></td>';body.appendChild(tr)}
  $('tpTrainSum').textContent=yen(d.tr);$('tpBusSum').textContent=yen(d.b);$('tpOtherSum').textContent=yen(d.o);$('tpTotal').textContent=yen(d.total);
  saveTransportDraft();window.print();
 }
